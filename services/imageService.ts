@@ -84,20 +84,29 @@ function getLocalImageFileName(dishName: string, imageKey?: string): string | nu
  * 実際のファイル存在チェックはできないので、マッピングに基づいて判断
  */
 export function getLocalImageUrl(dishName: string, imageKey?: string): string | null {
-  // imageKeyが既にパスを含んでいる場合（/images/recipe_1.pngなど）
-  if (imageKey && imageKey.startsWith('/')) {
+  if (!imageKey || !imageKey.trim()) {
     if (import.meta.env.DEV) {
-      console.log(`[getLocalImageUrl] Using full path: "${imageKey}"`);
+      console.log(`[getLocalImageUrl] No imageKey provided for: "${dishName}"`);
     }
-    return imageKey;
+    return null;
+  }
+  
+  const trimmedKey = imageKey.trim();
+  
+  // imageKeyが既にパスを含んでいる場合（/images/recipe_1.pngなど）
+  if (trimmedKey.startsWith('/')) {
+    if (import.meta.env.DEV) {
+      console.log(`[getLocalImageUrl] Using full path: "${trimmedKey}"`);
+    }
+    return trimmedKey;
   }
   
   // imageKeyがファイル名のみの場合（recipe_1.pngなど）
-  if (imageKey && imageKey.includes('.')) {
+  if (trimmedKey.includes('.')) {
     // 拡張子が既にある場合はそのまま使用
-    const url = `${LOCAL_IMAGES_PATH}/${imageKey}`;
+    const url = `${LOCAL_IMAGES_PATH}/${trimmedKey}`;
     if (import.meta.env.DEV) {
-      console.log(`[getLocalImageUrl] Using filename: "${imageKey}" -> "${url}"`);
+      console.log(`[getLocalImageUrl] Using filename: "${trimmedKey}" -> "${url}"`);
     }
     return url;
   }

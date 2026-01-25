@@ -89,10 +89,11 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
     useEffect(() => {
       // image_pathが直接指定されている場合はそれを使用
       if (recipe.image_path) {
-        if (import.meta.env.DEV) {
-          console.log(`[FridgeSearch] Using image_path: "${recipe.image_path}" for recipe: "${recipe.name}"`);
-        }
-        setImageUrl(recipe.image_path);
+        const imagePath = recipe.image_path.trim();
+        // image_pathが既にフルパスの場合はそのまま使用、そうでなければ/images/を追加
+        const finalPath = imagePath.startsWith('/') ? imagePath : `/images/${imagePath}`;
+        console.log(`[FridgeSearch] Recipe "${recipe.name}": image_path="${imagePath}" -> finalPath="${finalPath}"`);
+        setImageUrl(finalPath);
         setImageLoading(false);
         setImageError(false);
         return;
@@ -160,14 +161,48 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
                 alt={recipe.name}
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  console.error(`Image load error for URL: ${recipe.image_path || imageUrl}`);
+                  const currentSrc = recipe.image_path || imageUrl;
+                  const target = e.target as HTMLImageElement;
+                  console.error(`[FridgeSearch] Image load error for recipe "${recipe.name}": URL="${currentSrc}"`);
+                  console.error(`[FridgeSearch] Error details:`, {
+                    name: recipe.name,
+                    image_path: recipe.image_path,
+                    imageKey: recipe.imageKey,
+                    imageKeyword: recipe.imageKeyword,
+                    attemptedUrl: currentSrc,
+                    windowLocation: window.location.href
+                  });
                   setImageError(true);
+                  
                   // フォールバック画像を試す
-                  const fallbackUrl = recipe.image_path || 
-                    getLocalImageUrl(recipe.name, recipe.imageKey) || 
-                    getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
-                  if (fallbackUrl && fallbackUrl !== (recipe.image_path || imageUrl)) {
-                    (e.target as HTMLImageElement).src = fallbackUrl;
+                  // まず、imageKeyから直接パスを構築してみる
+                  let fallbackUrl: string | null = null;
+                  
+                  if (recipe.imageKey) {
+                    const imageKey = recipe.imageKey.trim();
+                    if (imageKey.startsWith('/')) {
+                      fallbackUrl = imageKey;
+                    } else if (imageKey.includes('.')) {
+                      fallbackUrl = `/images/${imageKey}`;
+                    }
+                  }
+                  
+                  // imageKeyから取得できない場合、getLocalImageUrlを試す
+                  if (!fallbackUrl) {
+                    fallbackUrl = getLocalImageUrl(recipe.name, recipe.imageKey);
+                  }
+                  
+                  // それでも取得できない場合、Unsplashのフォールバック画像を使用
+                  if (!fallbackUrl) {
+                    fallbackUrl = getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
+                  }
+                  
+                  console.log(`[FridgeSearch] Trying fallback URL: "${fallbackUrl}"`);
+                  
+                  if (fallbackUrl && fallbackUrl !== currentSrc) {
+                    target.src = fallbackUrl;
+                  } else {
+                    console.error(`[FridgeSearch] No valid fallback URL found. Current: "${currentSrc}", Fallback: "${fallbackUrl}"`);
                   }
                 }}
                 onLoad={() => {

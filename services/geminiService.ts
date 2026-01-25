@@ -5,6 +5,7 @@ import { UserProfile, WeeklyPlan, Recipe } from '../types';
 const getClient = () => {
   const apiKey = import.meta.env.VITE_API_KEY;
   if (!apiKey) {
+    console.error("[geminiService] VITE_API_KEY is not defined");
     throw new Error("VITE_API_KEY is not defined. Please create a .env file with VITE_API_KEY=your_api_key");
   }
   return new GoogleGenAI({ apiKey });
