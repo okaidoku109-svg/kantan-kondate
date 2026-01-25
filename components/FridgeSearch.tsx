@@ -92,6 +92,18 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
     const [imageError, setImageError] = useState(false);
 
     useEffect(() => {
+      // CSVレシピの場合のみ画像を表示（image_pathまたはimageKeyがある場合）
+      const hasImage = recipe.image_path || recipe.imageKey;
+      
+      if (!hasImage) {
+        // AIが生成したレシピ（画像なし）の場合は画像を表示しない
+        console.log(`[FridgeSearch] Recipe "${recipe.name}" has no image (AI-generated), skipping image load`);
+        setImageLoading(false);
+        setImageError(false);
+        setImageUrl('');
+        return;
+      }
+      
       // image_pathが直接指定されている場合はそれを使用
       if (recipe.image_path) {
         const imagePath = recipe.image_path.trim();
@@ -104,44 +116,42 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
         return;
       }
       
-      if (import.meta.env.DEV) {
-        console.log(`[FridgeSearch] No image_path found for recipe: "${recipe.name}", imageKey: "${recipe.imageKey}"`);
-      }
-
-      const loadImage = async () => {
-        setImageLoading(true);
-        setImageError(false);
-        try {
-          const url = await getRecipeImageUrlAsync(
-            recipe.name,
-            recipe.cuisineType,
-            300,
-            200,
-            recipe.imageKeyword,
-            recipe.imageKey
-          );
-          
-          if (import.meta.env.DEV) {
+      // imageKeyがある場合はそれを使用
+      if (recipe.imageKey) {
+        const loadImage = async () => {
+          setImageLoading(true);
+          setImageError(false);
+          try {
+            const url = await getRecipeImageUrlAsync(
+              recipe.name,
+              recipe.cuisineType,
+              300,
+              200,
+              recipe.imageKeyword,
+              recipe.imageKey
+            );
+            
             console.log(`[FridgeSearch] Setting image URL: "${url}" for recipe: "${recipe.name}"`);
-          }
-          
-          setImageUrl(url);
-        } catch (error) {
-          console.error('Error loading image:', error);
-          // フォールバック画像を試す
-          const fallbackUrl = getLocalImageUrl(recipe.name, recipe.imageKey) || 
-            getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
-          if (import.meta.env.DEV) {
+            setImageUrl(url);
+          } catch (error) {
+            console.error('Error loading image:', error);
+            // フォールバック画像を試す
+            const fallbackUrl = getLocalImageUrl(recipe.name, recipe.imageKey) || 
+              getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
             console.log(`[FridgeSearch] Using fallback URL: "${fallbackUrl}"`);
+            setImageUrl(fallbackUrl);
+            setImageError(true);
+          } finally {
+            setImageLoading(false);
           }
-          setImageUrl(fallbackUrl);
-          setImageError(true);
-        } finally {
-          setImageLoading(false);
-        }
-      };
+        };
 
-      loadImage();
+        loadImage();
+      } else {
+        setImageLoading(false);
+        setImageError(false);
+        setImageUrl('');
+      }
     }, [recipe.name, recipe.cuisineType, recipe.imageKeyword, recipe.imageKey, recipe.image_path]);
 
     return (
@@ -150,9 +160,14 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
         className="bg-white rounded-xl shadow-sm border border-stone-100 cursor-pointer hover:shadow-md transition-shadow animate-slide-up overflow-hidden"
       >
         <div className="flex">
-          {/* 画像 */}
+          {/* 画像（CSVレシピの場合のみ表示） */}
           <div className="w-32 h-32 flex-shrink-0 bg-stone-100 overflow-hidden">
-            {imageLoading && !recipe.image_path ? (
+            {!recipe.image_path && !recipe.imageKey ? (
+              // AIが生成したレシピ（画像なし）の場合はアイコンを表示
+              <div className="w-full h-full flex items-center justify-center bg-stone-50">
+                <ChefHat size={32} className="text-stone-300" />
+              </div>
+            ) : imageLoading ? (
               <div className="w-full h-full flex items-center justify-center">
                 <div className="animate-pulse text-stone-400 text-xs">読み込み中</div>
               </div>
@@ -169,18 +184,9 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
                   const currentSrc = recipe.image_path || imageUrl;
                   const target = e.target as HTMLImageElement;
                   console.error(`[FridgeSearch] Image load error for recipe "${recipe.name}": URL="${currentSrc}"`);
-                  console.error(`[FridgeSearch] Error details:`, {
-                    name: recipe.name,
-                    image_path: recipe.image_path,
-                    imageKey: recipe.imageKey,
-                    imageKeyword: recipe.imageKeyword,
-                    attemptedUrl: currentSrc,
-                    windowLocation: window.location.href
-                  });
                   setImageError(true);
                   
                   // フォールバック画像を試す
-                  // まず、imageKeyから直接パスを構築してみる
                   let fallbackUrl: string | null = null;
                   
                   if (recipe.imageKey) {
@@ -192,14 +198,8 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
                     }
                   }
                   
-                  // imageKeyから取得できない場合、getLocalImageUrlを試す
                   if (!fallbackUrl) {
                     fallbackUrl = getLocalImageUrl(recipe.name, recipe.imageKey);
-                  }
-                  
-                  // それでも取得できない場合、Unsplashのフォールバック画像を使用
-                  if (!fallbackUrl) {
-                    fallbackUrl = getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
                   }
                   
                   console.log(`[FridgeSearch] Trying fallback URL: "${fallbackUrl}"`);
@@ -207,13 +207,11 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
                   if (fallbackUrl && fallbackUrl !== currentSrc) {
                     target.src = fallbackUrl;
                   } else {
-                    console.error(`[FridgeSearch] No valid fallback URL found. Current: "${currentSrc}", Fallback: "${fallbackUrl}"`);
+                    console.error(`[FridgeSearch] No valid fallback URL found`);
                   }
                 }}
                 onLoad={() => {
-                  if (import.meta.env.DEV) {
-                    console.log(`✓ FridgeSearch image loaded: ${recipe.image_path || imageUrl}`);
-                  }
+                  console.log(`✓ FridgeSearch image loaded: ${recipe.image_path || imageUrl}`);
                 }}
               />
             )}

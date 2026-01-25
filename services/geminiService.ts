@@ -438,12 +438,18 @@ const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availab
       .slice(0, 10)
       .map(item => item.recipe);
     
-    console.log(`[suggestRecipesFromFridge] Returning ${results.length} recipes:`, results.map(r => r.name));
+    console.log(`[suggestRecipesFromFridge] Returning ${results.length} CSV recipes:`, results.map(r => r.name));
     
-    return results;
+    // CSVレシピが見つかった場合はそれを返す
+    if (results.length > 0) {
+      return results;
+    }
+    
+    // CSVレシピが見つからない場合のみAIで生成
+    console.log(`[suggestRecipesFromFridge] No CSV recipes found, generating with AI...`);
   }
 
-  // CSVレシピがない場合はAIで生成（フォールバック）
+  // CSVレシピがない場合、またはCSVレシピが見つからない場合はAIで生成（フォールバック）
   const ai = getClient();
   const prompt = `
     以下の食材を使って、簡単に作れる美味しいレシピを3つ提案してください。
@@ -454,8 +460,7 @@ const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availab
     - 材料費が安いもの
     - 手順は簡潔に
     - 各レシピについて、それが「和食」「洋食」「中華」のどれに該当するか判定してください。
-    - 各料理の 'imageKeyword' には、その料理の画像検索に使える英語キーワードを入れてください。
-      例: "fried rice", "pork ginger", "chicken stir fry"
+    - 画像は使用しないため、imageKeywordやimageKeyは設定しないでください。
   `;
 
    const recipeSchema = {
@@ -478,8 +483,7 @@ const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availab
       },
       steps: { type: Type.ARRAY, items: { type: Type.STRING } },
       tags: { type: Type.ARRAY, items: { type: Type.STRING } },
-      cuisineType: { type: Type.STRING, description: "和食, 洋食, or 中華" },
-      imageKeyword: { type: Type.STRING, description: "English keyword for image search, e.g. 'fried rice', 'miso soup'" }
+      cuisineType: { type: Type.STRING, description: "和食, 洋食, or 中華" }
     }
   };
 
