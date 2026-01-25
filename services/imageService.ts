@@ -287,9 +287,7 @@ async function searchUnsplashImage(query: string, cuisineType?: string): Promise
       
       // その他
       'グラタン': 'gratin',
-      'ドリア': 'doria',
       'オムライス': 'omurice',
-      'ハヤシライス': 'hayashi rice',
     };
 
     // 調理法のマッピング
