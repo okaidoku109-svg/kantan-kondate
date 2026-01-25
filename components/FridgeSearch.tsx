@@ -38,15 +38,20 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
     if (items.length === 0) return;
     setIsLoading(true);
     try {
+      console.log(`[FridgeSearch] Searching recipes for ingredients: ${items.join(', ')}`);
+      console.log(`[FridgeSearch] Available CSV recipes: ${csvRecipes.length}`);
+      
       // CSVから読み込んだレシピを渡す
       const results = await suggestRecipesFromFridge(items, csvRecipes.length > 0 ? csvRecipes : undefined);
       setRecipes(results);
       
-      if (import.meta.env.DEV) {
-        console.log(`[FridgeSearch] Found ${results.length} recipes for ingredients: ${items.join(', ')}`);
+      console.log(`[FridgeSearch] Found ${results.length} recipes for ingredients: ${items.join(', ')}`);
+      
+      if (results.length === 0) {
+        console.warn(`[FridgeSearch] No recipes found. CSV recipes count: ${csvRecipes.length}`);
       }
     } catch (error) {
-      console.error(error);
+      console.error('[FridgeSearch] Error searching recipes:', error);
       alert("レシピの検索に失敗しました。");
     } finally {
       setIsLoading(false);

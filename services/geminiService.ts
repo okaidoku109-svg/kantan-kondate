@@ -345,16 +345,37 @@ export const generateWeeklyMenu = async (profile: UserProfile, availableRecipes?
 const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availableRecipes?: Recipe[]): Promise<Recipe[]> => {
   // CSVから読み込んだレシピがある場合は、その中から検索
   if (availableRecipes && availableRecipes.length > 0) {
+    console.log(`[suggestRecipesFromFridge] Searching in ${availableRecipes.length} CSV recipes for ingredients: ${ingredients.join(', ')}`);
+    
+    // 食材名のマッピング（より柔軟な検索のため）
+    const ingredientMappings: Record<string, string[]> = {
+      '豚肉': ['豚', 'ポーク', 'pork', 'butaniku'],
+      '鶏肉': ['鶏', 'チキン', 'chicken', 'toriniku'],
+      '卵': ['たまご', '玉子', 'egg', 'tamago'],
+      '魚': ['さかな', 'fish', 'sakana'],
+      '野菜': ['やさい', 'vegetable', 'yasai'],
+      '麺': ['めん', 'noodle', 'men'],
+      'ごはん': ['ご飯', 'rice', 'gohan'],
+      'レンチン': ['電子レンジ', 'microwave'],
+    };
+    
     // 食材名を含むレシピを検索（より柔軟なマッチング）
     const matchingRecipes = availableRecipes.filter(recipe => {
       // 検索食材を正規化（小文字、空白削除）
-      const normalizedIngredients = ingredients.map(ing => ing.toLowerCase().trim());
+      const normalizedIngredients = ingredients.map(ing => {
+        const trimmed = ing.toLowerCase().trim();
+        // マッピングがあれば展開
+        const mapped = ingredientMappings[ing] || [];
+        return [trimmed, ...mapped.map(m => m.toLowerCase())];
+      }).flat();
       
       // レシピ名に食材が含まれているか
-      const nameMatch = normalizedIngredients.some(ing => 
-        recipe.name.toLowerCase().includes(ing) || 
-        ing.includes(recipe.name.toLowerCase())
-      );
+      const nameMatch = normalizedIngredients.some(ing => {
+        const recipeNameLower = recipe.name.toLowerCase();
+        return recipeNameLower.includes(ing) || 
+               ing.includes(recipeNameLower) ||
+               recipeNameLower.split(/[のと・]/).some(part => part.includes(ing) || ing.includes(part));
+      });
       
       // 材料リストに食材が含まれているか（部分一致も含む）
       const ingredientMatch = normalizedIngredients.some(ing => 
@@ -362,13 +383,19 @@ const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availab
           const recipeIngName = recipeIng.name.toLowerCase();
           return recipeIngName.includes(ing) || 
                  ing.includes(recipeIngName) ||
-                 recipeIngName.split(/[、,・]/).some(part => part.includes(ing) || ing.includes(part));
+                 recipeIngName.split(/[、,・のと]/).some(part => {
+                   const trimmedPart = part.trim();
+                   return trimmedPart.includes(ing) || ing.includes(trimmedPart);
+                 });
         })
       );
       
       // タグに食材が含まれているか
       const tagMatch = normalizedIngredients.some(ing => 
-        recipe.tags.some(tag => tag.toLowerCase().includes(ing))
+        recipe.tags.some(tag => {
+          const tagLower = tag.toLowerCase();
+          return tagLower.includes(ing) || ing.includes(tagLower);
+        })
       );
       
       // 説明文に食材が含まれているか
@@ -379,6 +406,8 @@ const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availab
       return nameMatch || ingredientMatch || tagMatch || descriptionMatch;
     });
     
+    console.log(`[suggestRecipesFromFridge] Found ${matchingRecipes.length} matching recipes`);
+    
     // マッチ度でソート（レシピ名に完全一致するものを優先）
     const scoredRecipes = matchingRecipes.map(recipe => {
       let score = 0;
@@ -386,24 +415,32 @@ const suggestRecipesFromFridgeWithGemini = async (ingredients: string[], availab
       
       ingredients.forEach(ing => {
         const ingLower = ing.toLowerCase();
-        // レシピ名に完全一致
-        if (recipeNameLower === ingLower) score += 10;
-        // レシピ名に含まれる
-        else if (recipeNameLower.includes(ingLower)) score += 5;
-        // 材料に含まれる
-        if (recipe.ingredients.some(ri => ri.name.toLowerCase().includes(ingLower))) score += 3;
-        // タグに含まれる
-        if (recipe.tags.some(tag => tag.toLowerCase().includes(ingLower))) score += 2;
+        const normalizedIngs = [ingLower, ...(ingredientMappings[ing] || []).map(m => m.toLowerCase())];
+        
+        normalizedIngs.forEach(normalizedIng => {
+          // レシピ名に完全一致
+          if (recipeNameLower === normalizedIng) score += 10;
+          // レシピ名に含まれる
+          else if (recipeNameLower.includes(normalizedIng)) score += 5;
+          // 材料に含まれる
+          if (recipe.ingredients.some(ri => ri.name.toLowerCase().includes(normalizedIng))) score += 3;
+          // タグに含まれる
+          if (recipe.tags.some(tag => tag.toLowerCase().includes(normalizedIng))) score += 2;
+        });
       });
       
       return { recipe, score };
     });
     
     // スコア順にソートして最大10件まで返す
-    return scoredRecipes
+    const results = scoredRecipes
       .sort((a, b) => b.score - a.score)
       .slice(0, 10)
       .map(item => item.recipe);
+    
+    console.log(`[suggestRecipesFromFridge] Returning ${results.length} recipes:`, results.map(r => r.name));
+    
+    return results;
   }
 
   // CSVレシピがない場合はAIで生成（フォールバック）
