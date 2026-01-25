@@ -1,0 +1,12 @@
+名前,説明,調理時間,費用,材料名,材料量,手順,タグ,ジャンル,画像キー,画像キーワード
+味噌汁,定番の和食汁物,10,100,味噌,大さじ2,味噌を溶かして完成,汁物,和食,tonjiru.png,miso soup
+きゅうりとワカメの酢の物,さっぱりとした副菜,5,150,きゅうり,1本,きゅうりを切って和える,副菜,和食,kyuuri to wakame no tyukaae.png,cucumber wakame salad
+豚肉とキャベツの炒め物,ボリューム満点の主菜,15,400,豚肉,200g,炒めて完成,主菜,和食,butaniku to kyabetu no midoitame.png,pork cabbage stir fry
+サバの塩焼き,シンプルな魚料理,20,350,サバ,2切れ,焼いて完成,主菜,和食,saba no shioyaki.png,grilled mackerel
+ほうれん草のおひたし,栄養満点の副菜,5,200,ほうれん草,1束,茹でて和える,副菜,和食,hourensou no ohitashi.jpg,boiled spinach
+大根と油揚げのすまし汁,あっさりとした汁物,10,120,大根,100g,煮て完成,汁物,和食,daikon to aburaage no sumashishiru.jpg,clear soup
+ハンバーグ,子どもに人気の主菜,30,500,合挽き肉,300g,成形して焼く,主菜,洋食,Hamburg .webp,hamburger steak
+きのこの和え物,ヘルシーな副菜,10,250,きのこ,200g,和えて完成,副菜,和食,kinoko no aemono.png,mushroom salad
+鶏の照り焼き,甘辛い主菜,20,400,鶏もも肉,300g,焼いてタレをかける,主菜,和食,tori no teriyaki.jpeg,chicken teriyaki
+彩り野菜のミニサラダ,カラフルな副菜,5,200,野菜,適量,切って盛り付ける,副菜,洋食,irodoriyasai no minisarada.png,colorful vegetable salad
+

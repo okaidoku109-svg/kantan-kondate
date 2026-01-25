@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { WeeklyPlan, DailyMenu, Recipe } from '../types';
 import { Clock, Wallet, ChevronRight, RefreshCw, UtensilsCrossed } from 'lucide-react';
 import FridgeSearch from './FridgeSearch';
+import { getRecipeImageUrlAsync, getRecipeImageUrl, getLocalImageUrl } from '../services/imageService';
 
 interface WeeklyMenuProps {
   plan: WeeklyPlan | null;
@@ -9,9 +10,10 @@ interface WeeklyMenuProps {
   onRegenerate: () => void;
   onSelectRecipe: (recipe: Recipe) => void;
   isSeniorMode: boolean;
+  csvRecipes?: Recipe[];
 }
 
-const WeeklyMenu: React.FC<WeeklyMenuProps> = ({ plan, isLoading, onRegenerate, onSelectRecipe, isSeniorMode }) => {
+const WeeklyMenu: React.FC<WeeklyMenuProps> = ({ plan, isLoading, onRegenerate, onSelectRecipe, isSeniorMode, csvRecipes = [] }) => {
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
 
   if (isLoading) {
@@ -24,29 +26,115 @@ const WeeklyMenu: React.FC<WeeklyMenuProps> = ({ plan, isLoading, onRegenerate, 
     );
   }
 
-  const RecipeCompactCard = ({ recipe, type }: { recipe: Recipe, type: string }) => (
-    <div 
-      onClick={() => onSelectRecipe(recipe)}
-      className="bg-white rounded-xl p-4 shadow-sm border border-stone-100 flex items-center gap-4 cursor-pointer hover:border-orange-300 transition-colors"
-    >
-      <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-orange-500 flex-shrink-0">
-        <UtensilsCrossed size={18} />
-      </div>
-      <div className="flex-grow">
-        <div className="text-xs font-bold text-orange-600 uppercase tracking-wider mb-1">
-          {type}
+  const RecipeCompactCard = ({ recipe, type }: { recipe: Recipe, type: string }) => {
+    const [imageUrl, setImageUrl] = useState<string>('');
+    const [imageLoading, setImageLoading] = useState(true);
+    const [imageError, setImageError] = useState(false);
+
+    useEffect(() => {
+      // image_pathが直接指定されている場合はそれを使用
+      if (recipe.image_path) {
+        if (import.meta.env.DEV) {
+          console.log(`[WeeklyMenu] Using image_path: "${recipe.image_path}" for recipe: "${recipe.name}"`);
+        }
+        setImageUrl(recipe.image_path);
+        setImageLoading(false);
+        setImageError(false);
+        return;
+      }
+      
+      if (import.meta.env.DEV) {
+        console.log(`[WeeklyMenu] No image_path found for recipe: "${recipe.name}", imageKey: "${recipe.imageKey}"`);
+      }
+
+      const loadImage = async () => {
+        setImageLoading(true);
+        setImageError(false);
+        try {
+          const url = await getRecipeImageUrlAsync(
+            recipe.name,
+            recipe.cuisineType,
+            200,
+            200,
+            recipe.imageKeyword,
+            recipe.imageKey
+          );
+          
+          if (import.meta.env.DEV) {
+            console.log(`[WeeklyMenu] Setting image URL: "${url}" for recipe: "${recipe.name}"`);
+          }
+          
+          setImageUrl(url);
+        } catch (error) {
+          console.error('Error loading image:', error);
+          console.log('Recipe data:', { name: recipe.name, imageKey: recipe.imageKey, imageKeyword: recipe.imageKeyword });
+          // フォールバック画像を試す
+          const fallbackUrl = getLocalImageUrl(recipe.name, recipe.imageKey) || 
+            getRecipeImageUrl(recipe.name, recipe.cuisineType, 200, 200, recipe.imageKeyword);
+          if (import.meta.env.DEV) {
+            console.log(`[WeeklyMenu] Using fallback URL: "${fallbackUrl}"`);
+          }
+          setImageUrl(fallbackUrl);
+          setImageError(true);
+        } finally {
+          setImageLoading(false);
+        }
+      };
+
+      loadImage();
+    }, [recipe.name, recipe.cuisineType, recipe.imageKeyword, recipe.imageKey, recipe.image_path]);
+
+    return (
+      <div 
+        onClick={() => onSelectRecipe(recipe)}
+        className="bg-white rounded-xl p-4 shadow-sm border border-stone-100 flex items-center gap-4 cursor-pointer hover:border-orange-300 transition-colors"
+      >
+        {/* 画像またはアイコン */}
+        <div className="w-16 h-16 rounded-lg bg-stone-100 flex-shrink-0 overflow-hidden flex items-center justify-center">
+          {imageLoading && !recipe.image_path ? (
+            <div className="animate-pulse text-stone-400 text-xs">読み込み中</div>
+          ) : imageError || !imageUrl ? (
+            <UtensilsCrossed size={20} className="text-orange-500" />
+          ) : (
+            <img 
+              src={recipe.image_path || imageUrl} 
+              alt={recipe.name}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                console.error(`Image load error for URL: ${recipe.image_path || imageUrl}`);
+                setImageError(true);
+                // フォールバック画像を試す
+                const fallbackUrl = recipe.image_path || 
+                  getLocalImageUrl(recipe.name, recipe.imageKey) || 
+                  getRecipeImageUrl(recipe.name, recipe.cuisineType, 200, 200, recipe.imageKeyword);
+                if (fallbackUrl && fallbackUrl !== (recipe.image_path || imageUrl)) {
+                  (e.target as HTMLImageElement).src = fallbackUrl;
+                }
+              }}
+              onLoad={() => {
+                if (import.meta.env.DEV) {
+                  console.log(`✓ Image loaded successfully: ${recipe.image_path || imageUrl}`);
+                }
+              }}
+            />
+          )}
         </div>
-        <h3 className={`font-bold text-stone-800 mb-1 ${isSeniorMode ? 'text-xl' : 'text-lg'}`}>
-          {recipe.name}
-        </h3>
-        <div className="flex items-center gap-3 text-stone-500 text-sm">
-          <span className="flex items-center gap-1"><Clock size={14} /> {recipe.cookingTime}分</span>
-          <span className="flex items-center gap-1"><Wallet size={14} /> ¥{recipe.costPerServing}</span>
+        <div className="flex-grow">
+          <div className="text-xs font-bold text-orange-600 uppercase tracking-wider mb-1">
+            {type}
+          </div>
+          <h3 className={`font-bold text-stone-800 mb-1 ${isSeniorMode ? 'text-xl' : 'text-lg'}`}>
+            {recipe.name}
+          </h3>
+          <div className="flex items-center gap-3 text-stone-500 text-sm">
+            <span className="flex items-center gap-1"><Clock size={14} /> {recipe.cookingTime}分</span>
+            <span className="flex items-center gap-1"><Wallet size={14} /> ¥{recipe.costPerServing}</span>
+          </div>
         </div>
+        <ChevronRight className="text-stone-300 flex-shrink-0" />
       </div>
-      <ChevronRight className="text-stone-300 flex-shrink-0" />
-    </div>
-  );
+    );
+  };
 
   const MenuSet = ({ menu, title, subtitle, cuisineType }: { menu: DailyMenu, title: string, subtitle: string, cuisineType: string }) => {
     let bgColor = "bg-orange-100";
@@ -170,7 +258,7 @@ const WeeklyMenu: React.FC<WeeklyMenuProps> = ({ plan, isLoading, onRegenerate, 
        <div className="border-t-4 border-stone-200 my-8 rounded-full opacity-30"></div>
 
        {/* Embedded Fridge Search */}
-       <FridgeSearch onSelectRecipe={onSelectRecipe} isSeniorMode={isSeniorMode} />
+       <FridgeSearch onSelectRecipe={onSelectRecipe} isSeniorMode={isSeniorMode} csvRecipes={csvRecipes} />
     </div>
   );
 };

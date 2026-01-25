@@ -44,6 +44,8 @@ export interface Recipe {
   tags: string[];
   isFavorite?: boolean;
   cuisineType?: string;
+  imageKeyword?: string;   // ← Unsplash API用の画像検索キーワード（英語）
+  image_path?: string;     // ← スプレッドシートのimage_path（例: "/images/recipe_1.png"）
 }
 
 // 1日の献立

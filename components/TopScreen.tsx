@@ -31,6 +31,22 @@ const TopScreen: React.FC<TopScreenProps> = ({ onStart }) => {
           </p>
         </div>
 
+        {/* One Soup Two Sides Meals Image */}
+        <div className="mb-8 w-full max-w-sm">
+          <img 
+            src="/images/one%20soup%20two%20sides%20meals.png" 
+            alt="一汁二菜の献立"
+            className="w-full h-auto rounded-2xl shadow-lg"
+            onError={(e) => {
+              // エラー時は元のパスを試す
+              const target = e.target as HTMLImageElement;
+              if (target.src.includes('%20')) {
+                target.src = '/images/one soup two sides meals.png';
+              }
+            }}
+          />
+        </div>
+
         {/* Start Button */}
         <button
           onClick={onStart}

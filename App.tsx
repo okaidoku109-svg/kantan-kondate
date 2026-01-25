@@ -7,6 +7,7 @@ import RecipeDetail from './components/RecipeDetail';
 import ShoppingList from './components/ShoppingList';
 import TopScreen from './components/TopScreen';
 import { generateWeeklyMenu } from './services/geminiService';
+import { loadCsvFromUrl } from './services/csvService';
 
 const App: React.FC = () => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -15,8 +16,9 @@ const App: React.FC = () => {
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlan | null>(null);
   const [isLoadingPlan, setIsLoadingPlan] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const [csvRecipes, setCsvRecipes] = useState<Recipe[]>([]);
 
-  // Load profile from local storage on mount
+  // Load profile and CSV recipes from local storage and recipes.csv on mount
   useEffect(() => {
     const savedProfile = localStorage.getItem('userProfile');
     if (savedProfile) {
@@ -26,6 +28,40 @@ const App: React.FC = () => {
       // If no profile, ensure we are on TOP screen
       setView(ViewState.TOP);
     }
+    
+    // Load recipes.csv automatically
+    const loadRecipesCsv = async () => {
+      try {
+        // CSVファイルのパス（publicフォルダ内のファイルはルートパスでアクセス可能）
+        const recipes = await loadCsvFromUrl('/recipes.csv');
+        if (recipes.length > 0) {
+          setCsvRecipes(recipes);
+          localStorage.setItem('csvRecipes', JSON.stringify(recipes));
+          console.log(`Loaded ${recipes.length} recipes from recipes.csv`);
+          // デバッグ: 最初のレシピのimage_pathを確認
+          if (import.meta.env.DEV && recipes[0]) {
+            console.log('Sample recipe:', {
+              name: recipes[0].name,
+              image_path: recipes[0].image_path,
+              imageKey: recipes[0].imageKey
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load recipes.csv:', error);
+        // Fallback to localStorage if recipes.csv doesn't exist
+        const savedRecipes = localStorage.getItem('csvRecipes');
+        if (savedRecipes) {
+          try {
+            setCsvRecipes(JSON.parse(savedRecipes));
+          } catch (e) {
+            console.error('Failed to load CSV recipes from localStorage:', e);
+          }
+        }
+      }
+    };
+    
+    loadRecipesCsv();
   }, []);
 
   // Save profile and move to dashboard
@@ -36,18 +72,21 @@ const App: React.FC = () => {
     generateMenu(newProfile);
   };
 
+
   const generateMenu = useCallback(async (userProfile: UserProfile) => {
     setIsLoadingPlan(true);
     try {
-      const plan = await generateWeeklyMenu(userProfile);
+      // CSVから読み込んだレシピを渡す（ない場合はundefinedでAIが全て生成）
+      const plan = await generateWeeklyMenu(userProfile, csvRecipes.length > 0 ? csvRecipes : undefined);
       setWeeklyPlan(plan);
     } catch (e) {
       console.error("Failed to generate menu", e);
-      alert("献立の作成に失敗しました。もう一度お試しください。");
+      const errorMessage = e instanceof Error ? e.message : "献立の作成に失敗しました。";
+      alert(errorMessage + "\nもう一度お試しください。");
     } finally {
       setIsLoadingPlan(false);
     }
-  }, []);
+  }, [csvRecipes]);
 
   const handleSelectRecipe = (recipe: Recipe) => {
     setSelectedRecipe(recipe);
@@ -72,6 +111,7 @@ const App: React.FC = () => {
             onRegenerate={() => generateMenu(profile!)} 
             onSelectRecipe={handleSelectRecipe}
             isSeniorMode={profile!.isSeniorMode}
+            csvRecipes={csvRecipes}
           />
         );
       case ViewState.SHOPPING:

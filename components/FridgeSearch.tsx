@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { suggestRecipesFromFridge } from '../services/geminiService';
 import { Recipe } from '../types';
-import { Search, Plus, X, Loader2, ChefHat, Utensils, Clock } from 'lucide-react';
+import { Search, Plus, X, Loader2, ChefHat, Utensils, Clock, UtensilsCrossed } from 'lucide-react';
+import { getRecipeImageUrlAsync, getRecipeImageUrl, getLocalImageUrl } from '../services/imageService';
 
 interface FridgeSearchProps {
   onSelectRecipe: (recipe: Recipe) => void;
   isSeniorMode: boolean;
+  csvRecipes?: Recipe[];
 }
 
 const CATEGORIES = [
@@ -19,7 +21,7 @@ const CATEGORIES = [
   { name: 'レンチン', emoji: '⚡' },
 ];
 
-const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMode }) => {
+const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMode, csvRecipes = [] }) => {
   const [input, setInput] = useState('');
   const [ingredients, setIngredients] = useState<string[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -36,8 +38,13 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
     if (items.length === 0) return;
     setIsLoading(true);
     try {
-      const results = await suggestRecipesFromFridge(items);
+      // CSVから読み込んだレシピを渡す
+      const results = await suggestRecipesFromFridge(items, csvRecipes.length > 0 ? csvRecipes : undefined);
       setRecipes(results);
+      
+      if (import.meta.env.DEV) {
+        console.log(`[FridgeSearch] Found ${results.length} recipes for ingredients: ${items.join(', ')}`);
+      }
     } catch (error) {
       console.error(error);
       alert("レシピの検索に失敗しました。");
@@ -71,6 +78,134 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
       default:
         return 'bg-stone-100 text-stone-600';
     }
+  };
+
+  // レシピカードコンポーネント（画像表示付き）
+  const RecipeCard = ({ recipe, onSelectRecipe, isSeniorMode }: { recipe: Recipe, onSelectRecipe: (recipe: Recipe) => void, isSeniorMode: boolean }) => {
+    const [imageUrl, setImageUrl] = useState<string>('');
+    const [imageLoading, setImageLoading] = useState(true);
+    const [imageError, setImageError] = useState(false);
+
+    useEffect(() => {
+      // image_pathが直接指定されている場合はそれを使用
+      if (recipe.image_path) {
+        if (import.meta.env.DEV) {
+          console.log(`[FridgeSearch] Using image_path: "${recipe.image_path}" for recipe: "${recipe.name}"`);
+        }
+        setImageUrl(recipe.image_path);
+        setImageLoading(false);
+        setImageError(false);
+        return;
+      }
+      
+      if (import.meta.env.DEV) {
+        console.log(`[FridgeSearch] No image_path found for recipe: "${recipe.name}", imageKey: "${recipe.imageKey}"`);
+      }
+
+      const loadImage = async () => {
+        setImageLoading(true);
+        setImageError(false);
+        try {
+          const url = await getRecipeImageUrlAsync(
+            recipe.name,
+            recipe.cuisineType,
+            300,
+            200,
+            recipe.imageKeyword,
+            recipe.imageKey
+          );
+          
+          if (import.meta.env.DEV) {
+            console.log(`[FridgeSearch] Setting image URL: "${url}" for recipe: "${recipe.name}"`);
+          }
+          
+          setImageUrl(url);
+        } catch (error) {
+          console.error('Error loading image:', error);
+          // フォールバック画像を試す
+          const fallbackUrl = getLocalImageUrl(recipe.name, recipe.imageKey) || 
+            getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
+          if (import.meta.env.DEV) {
+            console.log(`[FridgeSearch] Using fallback URL: "${fallbackUrl}"`);
+          }
+          setImageUrl(fallbackUrl);
+          setImageError(true);
+        } finally {
+          setImageLoading(false);
+        }
+      };
+
+      loadImage();
+    }, [recipe.name, recipe.cuisineType, recipe.imageKeyword, recipe.imageKey, recipe.image_path]);
+
+    return (
+      <div 
+        onClick={() => onSelectRecipe(recipe)}
+        className="bg-white rounded-xl shadow-sm border border-stone-100 cursor-pointer hover:shadow-md transition-shadow animate-slide-up overflow-hidden"
+      >
+        <div className="flex">
+          {/* 画像 */}
+          <div className="w-32 h-32 flex-shrink-0 bg-stone-100 overflow-hidden">
+            {imageLoading && !recipe.image_path ? (
+              <div className="w-full h-full flex items-center justify-center">
+                <div className="animate-pulse text-stone-400 text-xs">読み込み中</div>
+              </div>
+            ) : imageError || !imageUrl ? (
+              <div className="w-full h-full flex items-center justify-center">
+                <UtensilsCrossed size={24} className="text-orange-500" />
+              </div>
+            ) : (
+              <img 
+                src={recipe.image_path || imageUrl} 
+                alt={recipe.name}
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  console.error(`Image load error for URL: ${recipe.image_path || imageUrl}`);
+                  setImageError(true);
+                  // フォールバック画像を試す
+                  const fallbackUrl = recipe.image_path || 
+                    getLocalImageUrl(recipe.name, recipe.imageKey) || 
+                    getRecipeImageUrl(recipe.name, recipe.cuisineType, 300, 200, recipe.imageKeyword);
+                  if (fallbackUrl && fallbackUrl !== (recipe.image_path || imageUrl)) {
+                    (e.target as HTMLImageElement).src = fallbackUrl;
+                  }
+                }}
+                onLoad={() => {
+                  if (import.meta.env.DEV) {
+                    console.log(`✓ FridgeSearch image loaded: ${recipe.image_path || imageUrl}`);
+                  }
+                }}
+              />
+            )}
+          </div>
+          
+          {/* レシピ情報 */}
+          <div className="p-4 flex-grow">
+            <div className="flex items-start justify-between mb-1">
+              <h3 className={`font-bold ${isSeniorMode ? 'text-xl' : 'text-lg'} text-stone-800 line-clamp-1 flex-1`}>
+                {recipe.name}
+              </h3>
+              {recipe.cuisineType && (
+                <span className={`px-2 py-1 rounded text-xs font-bold ml-2 flex-shrink-0 ${getCuisineBadgeStyle(recipe.cuisineType)}`}>
+                  {recipe.cuisineType}
+                </span>
+              )}
+            </div>
+            <p className="text-stone-500 text-sm line-clamp-2 mb-3">{recipe.description}</p>
+            <div className="flex items-center justify-between text-sm text-stone-600">
+              <div className="flex items-center gap-2">
+                <Clock size={14} className="text-orange-500" />
+                <span>{recipe.cookingTime}分</span>
+              </div>
+              <div className="flex items-center gap-2 text-orange-600 font-medium">
+                 <ChefHat size={16} />
+                 材料費: ¥{recipe.costPerServing}/人
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -150,35 +285,7 @@ const FridgeSearch: React.FC<FridgeSearchProps> = ({ onSelectRecipe, isSeniorMod
         )}
         
         {recipes.map((recipe) => (
-          <div 
-            key={recipe.id}
-            onClick={() => onSelectRecipe(recipe)}
-            className="bg-white rounded-xl shadow-sm border border-stone-100 cursor-pointer hover:shadow-md transition-shadow animate-slide-up"
-          >
-            <div className="p-4">
-              <div className="flex items-center justify-between mb-1">
-                <h3 className={`font-bold ${isSeniorMode ? 'text-xl' : 'text-lg'} text-stone-800 line-clamp-1`}>
-                  {recipe.name}
-                </h3>
-                {recipe.cuisineType && (
-                  <span className={`px-2 py-1 rounded text-xs font-bold ${getCuisineBadgeStyle(recipe.cuisineType)}`}>
-                    {recipe.cuisineType}
-                  </span>
-                )}
-              </div>
-              <p className="text-stone-500 text-sm line-clamp-2 mb-3">{recipe.description}</p>
-              <div className="flex items-center justify-between text-sm text-stone-600">
-                <div className="flex items-center gap-2">
-                  <Clock size={14} className="text-orange-500" />
-                  <span>{recipe.cookingTime}分</span>
-                </div>
-                <div className="flex items-center gap-2 text-orange-600 font-medium">
-                   <ChefHat size={16} />
-                   材料費: ¥{recipe.costPerServing}/人
-                </div>
-              </div>
-            </div>
-          </div>
+          <RecipeCard key={recipe.id} recipe={recipe} onSelectRecipe={onSelectRecipe} isSeniorMode={isSeniorMode} />
         ))}
       </div>
     </div>
